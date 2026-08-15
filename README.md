@@ -102,6 +102,64 @@ flutter build apk --release
 # hasil APK di build/app/outputs/flutter-apk/app-release.apk
 ```
 
+## Troubleshooting / known issues
+
+### "Tidak bisa terhubung ke Myfxbook" padahal HP online (sudah terjadi & sudah di-guard)
+
+**Penyebab:** `flutter create --platforms=android .` (dijalankan otomatis di
+CI, lihat bagian di atas) hanya menambahkan
+`<uses-permission android:name="android.permission.INTERNET"/>` ke
+`android/app/src/debug/AndroidManifest.xml` dan `.../profile/AndroidManifest.xml`
+— **bukan** ke `android/app/src/main/AndroidManifest.xml`, yaitu manifest
+yang benar-benar dipakai `flutter build apk --release`. Akibatnya APK
+release tidak punya izin akses internet sama sekali: setiap request HTTP
+gagal di level socket OS (`Permission denied`/EACCES), dan sebelum fix ini
+error tersebut ke-generalisasi jadi pesan "periksa koneksi internet" yang
+menyesatkan (koneksi device-nya baik-baik saja).
+
+**Status:** sudah diperbaiki di `.github/workflows/build-apk.yml`, step
+**"Add required Android permissions"** — menyisipkan permission INTERNET ke
+`main/AndroidManifest.xml` tepat setelah `flutter create` jalan. Step
+berikutnya, **"Verify INTERNET permission is present in release manifest"**,
+membaca ulang file itu dan **menggagalkan build** (`exit 1`) kalau
+permission-nya somehow tidak ketemu — jadi kalau regresi ini terjadi lagi
+(mis. karena template `flutter create` berubah di versi Flutter berikutnya),
+ketahuan di GitHub Actions sebelum APK sempat dirilis, bukan setelah user
+install.
+
+Kalau kamu build manual secara lokal (bukan lewat CI) dan mengalami gejala
+yang sama, cek manual:
+
+```bash
+grep INTERNET android/app/src/main/AndroidManifest.xml
+```
+
+Kalau kosong, tambahkan baris berikut tepat di bawah tag `<manifest ...>`
+pembuka:
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+```
+
+### Pesan error sekarang lebih spesifik
+
+`lib/services/myfxbook_api.dart` membedakan beberapa jenis kegagalan alih-alih
+satu pesan generik:
+
+| Situasi | Pesan ke user |
+|---|---|
+| Tidak ada sinyal/DNS gagal/koneksi ditolak | "Tidak ada koneksi internet. Periksa Wi-Fi/data seluler kamu lalu coba lagi." |
+| APK tidak punya izin INTERNET (bug di atas) | "Aplikasi tidak memiliki izin akses internet... Install ulang APK terbaru." |
+| Timeout ke server Myfxbook | "Server Myfxbook tidak merespons (timeout). Coba lagi." |
+| Gagal SSL/TLS handshake | "Koneksi aman (SSL/TLS) ke Myfxbook gagal..." |
+| API Myfxbook balas `error: true` (mis. salah password) | Pesan asli dari field `message` API Myfxbook |
+| Response sukses tapi gagal di-parse | "Terjadi kesalahan saat memproses data dari Myfxbook. Laporkan ke developer jika berulang." |
+
+Base URL API selalu `https://www.myfxbook.com/api/...` lewat `Uri.https(...)`
+(tidak mungkin fallback ke HTTP), dan setiap request mengirim header
+`User-Agent` kustom karena beberapa jaringan/perangkat menolak request tanpa
+User-Agent yang menyerupai browser.
+
 ## Tentang data & mata uang
 
 - Semua nilai finansial ditampilkan dalam **mata uang asli akun Myfxbook**
