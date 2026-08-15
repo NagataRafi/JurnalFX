@@ -109,8 +109,8 @@ class TradeStatistics {
         }
         final x = 2.0 * w * l;
         final denomInner = (x * (x - seq.length)) / (seq.length - 1);
-        final denom = denomInner > 0 ? math.sqrt(denomInner) : 0;
-        zScore = denom == 0 ? 0 : (seq.length * (runs - 0.5) - x) / denom;
+        final double denom = denomInner > 0 ? math.sqrt(denomInner) : 0.0;
+        zScore = denom == 0 ? 0.0 : (seq.length * (runs - 0.5) - x) / denom;
       }
     }
 
