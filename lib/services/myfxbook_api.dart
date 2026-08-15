@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -51,14 +52,33 @@ class MyfxbookApi {
     http.Response response;
     try {
       response = await _client.get(uri, headers: _headers).timeout(timeout);
-    } on SocketException {
+    } on SocketException catch (e) {
+      // When the app doesn't hold android.permission.INTERNET, the socket()
+      // syscall itself fails with EACCES and dart:io surfaces it here as
+      // "OS Error: Permission denied" - distinguish that from a genuine
+      // "no network" condition (DNS/host lookup/connection refused) so the
+      // message actually points at the real cause instead of blaming the
+      // user's Wi-Fi.
+      final osMessage = (e.osError?.message ?? '').toLowerCase();
+      if (osMessage.contains('permission denied')) {
+        throw MyfxbookException(
+          'Aplikasi tidak memiliki izin akses internet (INTERNET permission '
+          'hilang dari APK ini). Install ulang APK terbaru dari tab Releases.',
+        );
+      }
       throw MyfxbookException(
-        'Tidak bisa terhubung ke Myfxbook. Periksa koneksi internet kamu.',
+        'Tidak ada koneksi internet. Periksa Wi-Fi/data seluler kamu lalu coba lagi.',
+      );
+    } on TimeoutException {
+      throw MyfxbookException('Server Myfxbook tidak merespons (timeout). Coba lagi.');
+    } on HandshakeException {
+      throw MyfxbookException(
+        'Koneksi aman (SSL/TLS) ke Myfxbook gagal. Periksa tanggal & waktu perangkat, lalu coba lagi.',
       );
     } on HttpException {
       throw MyfxbookException('Gagal mengakses server Myfxbook.');
     } catch (e) {
-      throw MyfxbookException('Permintaan ke Myfxbook gagal atau timeout: $e');
+      throw MyfxbookException('Permintaan ke Myfxbook gagal: $e');
     }
 
     if (response.statusCode != 200) {
@@ -75,7 +95,7 @@ class MyfxbookApi {
       }
       body = decoded;
     } catch (_) {
-      throw MyfxbookException('Respons Myfxbook tidak bisa dibaca.');
+      throw MyfxbookException('Terjadi kesalahan saat memproses data dari Myfxbook. Laporkan ke developer jika berulang.');
     }
 
     if (body['error'] == true) {
