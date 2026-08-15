@@ -60,6 +60,31 @@ jobs:
           sed -i 's/android:label="jurnalfx"/android:label="JurnalFX"/' android/app/src/main/AndroidManifest.xml
           grep -q 'android:label="JurnalFX"' android/app/src/main/AndroidManifest.xml
 
+      # `flutter create` only adds <uses-permission android:name=
+      # "android.permission.INTERNET"/> to the debug/profile manifests (for
+      # the VM service), NOT to app/src/main/AndroidManifest.xml - which is
+      # the one `flutter build apk --release` actually packages. Without
+      # this the release APK has no network access at all: every HTTP call
+      # fails at the socket layer and looks like "no internet" even on a
+      # perfectly connected device. See README "Known issues" for details.
+      - name: Add required Android permissions
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
+            sed -i '/<manifest /a\    <uses-permission android:name="android.permission.INTERNET" />' "$MANIFEST"
+          fi
+
+      - name: Verify INTERNET permission is present in release manifest
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
+            echo "::error::android.permission.INTERNET missing from $MANIFEST - release APK would have no network access. Aborting build."
+            cat "$MANIFEST"
+            exit 1
+          fi
+          echo "OK: INTERNET permission present in $MANIFEST"
+          cat "$MANIFEST"
+
       - name: Install dependencies
         run: flutter pub get
 
