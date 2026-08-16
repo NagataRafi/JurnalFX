@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../models/account.dart';
 import '../models/daily_data.dart';
@@ -49,7 +50,27 @@ class MyfxbookApi {
   final Duration timeout;
 
   MyfxbookApi({http.Client? client, this.timeout = const Duration(seconds: 20)})
-      : _client = client ?? http.Client();
+      : _client = client ?? _buildDefaultClient();
+
+  /// Same as the plain `http.Client()` the code used before, except with a
+  /// `badCertificateCallback` hook purely for diagnostics: it always still
+  /// rejects the certificate (never weakens verification), but logs what
+  /// was actually presented first. A "Hostname mismatch" error alone
+  /// doesn't say what certificate the peer served instead - this does.
+  static http.Client _buildDefaultClient() {
+    final httpClient = HttpClient()
+      ..badCertificateCallback = (X509Certificate cert, String host, int port) {
+        debugPrint(
+          '[MyfxbookApi] TLS certificate REJECTED for $host:$port\n'
+          'subject=${cert.subject}\n'
+          'issuer=${cert.issuer}\n'
+          'validity=${cert.startValidity} .. ${cert.endValidity}\n'
+          'sha1=${cert.sha1}',
+        );
+        return false;
+      };
+    return IOClient(httpClient);
+  }
 
   Future<Map<String, dynamic>> _get(
     String endpoint,
@@ -74,6 +95,24 @@ class MyfxbookApi {
         throw MyfxbookException(
           'Aplikasi tidak memiliki izin akses internet (INTERNET permission '
           'hilang dari APK ini). Install ulang APK terbaru dari tab Releases.',
+          debugDetail: detail,
+        );
+      }
+      // dart:io's HttpClient sometimes surfaces a TLS/certificate failure
+      // during connection setup as a SocketException (with the raw
+      // OpenSSL/BoringSSL error text in osError), rather than the dedicated
+      // HandshakeException below - e.g. "CERTIFICATE_VERIFY_FAILED:
+      // Hostname mismatch". Route that to an accurate message instead of
+      // blaming the user's Wi-Fi/data on a device that plainly has working
+      // internet (a browser loads myfxbook.com fine).
+      const tlsKeywords = ['certificate', 'handshake', 'ssl', 'tls'];
+      if (tlsKeywords.any(osMessage.contains)) {
+        throw MyfxbookException(
+          'Koneksi aman (SSL/TLS) ke Myfxbook gagal: sertifikat tidak valid '
+          '(${e.osError?.message ?? 'unknown'}). Ini bukan masalah Wi-Fi/data '
+          'seluler kamu - kemungkinan ada proxy, VPN, atau DNS di jaringan '
+          'kamu yang mencegat koneksi HTTPS ke Myfxbook. Coba nonaktifkan '
+          'VPN/proxy atau ganti jaringan, lalu coba lagi.',
           debugDetail: detail,
         );
       }
