@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
 import '../models/account.dart';
@@ -18,7 +19,13 @@ class MyfxbookException implements Exception {
   /// instead of surfacing an error to the user.
   final bool isSessionError;
 
-  MyfxbookException(this.message, {this.isSessionError = false});
+  /// TEMP DEBUG (see myfxbook_api.dart catch blocks): raw exception
+  /// type/message behind [message], so we can see the real cause instead of
+  /// the possibly-mis-categorized friendly text. Remove once the
+  /// "tidak ada koneksi internet" mis-categorization bug is root-caused.
+  final String? debugDetail;
+
+  MyfxbookException(this.message, {this.isSessionError = false, this.debugDetail});
 
   @override
   String toString() => message;
@@ -59,31 +66,51 @@ class MyfxbookApi {
       // "no network" condition (DNS/host lookup/connection refused) so the
       // message actually points at the real cause instead of blaming the
       // user's Wi-Fi.
+      final detail = 'SocketException: ${e.message} '
+          '(osError: ${e.osError}, address: ${e.address}, port: ${e.port})';
+      debugPrint('[MyfxbookApi] $detail');
       final osMessage = (e.osError?.message ?? '').toLowerCase();
       if (osMessage.contains('permission denied')) {
         throw MyfxbookException(
           'Aplikasi tidak memiliki izin akses internet (INTERNET permission '
           'hilang dari APK ini). Install ulang APK terbaru dari tab Releases.',
+          debugDetail: detail,
         );
       }
       throw MyfxbookException(
         'Tidak ada koneksi internet. Periksa Wi-Fi/data seluler kamu lalu coba lagi.',
+        debugDetail: detail,
       );
-    } on TimeoutException {
-      throw MyfxbookException('Server Myfxbook tidak merespons (timeout). Coba lagi.');
-    } on HandshakeException {
+    } on TimeoutException catch (e) {
+      final detail = 'TimeoutException: $e';
+      debugPrint('[MyfxbookApi] $detail');
+      throw MyfxbookException(
+        'Server Myfxbook tidak merespons (timeout). Coba lagi.',
+        debugDetail: detail,
+      );
+    } on HandshakeException catch (e) {
+      final detail = 'HandshakeException: $e';
+      debugPrint('[MyfxbookApi] $detail');
       throw MyfxbookException(
         'Koneksi aman (SSL/TLS) ke Myfxbook gagal. Periksa tanggal & waktu perangkat, lalu coba lagi.',
+        debugDetail: detail,
       );
-    } on HttpException {
-      throw MyfxbookException('Gagal mengakses server Myfxbook.');
-    } catch (e) {
-      throw MyfxbookException('Permintaan ke Myfxbook gagal: $e');
+    } on HttpException catch (e) {
+      final detail = 'HttpException: $e';
+      debugPrint('[MyfxbookApi] $detail');
+      throw MyfxbookException('Gagal mengakses server Myfxbook.', debugDetail: detail);
+    } catch (e, st) {
+      final detail = '${e.runtimeType}: $e\n$st';
+      debugPrint('[MyfxbookApi] Unhandled exception: $detail');
+      throw MyfxbookException('Permintaan ke Myfxbook gagal: $e', debugDetail: detail);
     }
 
     if (response.statusCode != 200) {
+      final detail = 'HTTP ${response.statusCode}\nBody: ${response.body}';
+      debugPrint('[MyfxbookApi] $detail');
       throw MyfxbookException(
         'Myfxbook membalas dengan status ${response.statusCode}. Coba lagi nanti.',
+        debugDetail: detail,
       );
     }
 
@@ -94,8 +121,13 @@ class MyfxbookApi {
         throw const FormatException('unexpected root type');
       }
       body = decoded;
-    } catch (_) {
-      throw MyfxbookException('Terjadi kesalahan saat memproses data dari Myfxbook. Laporkan ke developer jika berulang.');
+    } catch (e) {
+      final detail = '${e.runtimeType}: $e\nBody: ${response.body}';
+      debugPrint('[MyfxbookApi] JSON decode failed: $detail');
+      throw MyfxbookException(
+        'Terjadi kesalahan saat memproses data dari Myfxbook. Laporkan ke developer jika berulang.',
+        debugDetail: detail,
+      );
     }
 
     if (body['error'] == true) {

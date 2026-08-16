@@ -10,6 +10,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/equity_chart.dart';
 import '../widgets/loading_skeleton.dart';
 import '../widgets/stat_card.dart';
+import '../widgets/technical_detail_toggle.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -28,6 +29,7 @@ class DashboardScreen extends StatelessWidget {
         message: data.accountsError ??
             'Belum ada akun trading yang terhubung ke Myfxbook kamu.',
         onRetry: () => data.refreshAccounts(),
+        debugDetail: data.accountsErrorDetail,
       );
     }
 
@@ -42,7 +44,10 @@ class DashboardScreen extends StatelessWidget {
           if (data.detailsError != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: _ErrorBanner(message: data.detailsError!),
+              child: _ErrorBanner(
+                message: data.detailsError!,
+                debugDetail: data.detailsErrorDetail,
+              ),
             ),
           if (data.lastSynced != null)
             Padding(
@@ -177,8 +182,9 @@ class _InlineStat extends StatelessWidget {
 
 class _ErrorBanner extends StatelessWidget {
   final String message;
+  final String? debugDetail;
 
-  const _ErrorBanner({required this.message});
+  const _ErrorBanner({required this.message, this.debugDetail});
 
   @override
   Widget build(BuildContext context) {
@@ -190,13 +196,20 @@ class _ErrorBanner extends StatelessWidget {
         border: Border.all(color: AppColors.loss.withOpacity(0.4)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(Icons.wifi_off_rounded, color: AppColors.loss, size: 18),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              '$message Menampilkan data cache terakhir.',
-              style: const TextStyle(color: AppColors.loss, fontSize: 12.5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$message Menampilkan data cache terakhir.',
+                  style: const TextStyle(color: AppColors.loss, fontSize: 12.5),
+                ),
+                if (debugDetail != null) TechnicalDetailToggle(detail: debugDetail!),
+              ],
             ),
           ),
         ],

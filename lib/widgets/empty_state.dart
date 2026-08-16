@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import 'technical_detail_toggle.dart';
 
 /// Clear placeholder for "no data" / "failed to load" situations, always
 /// paired with an actionable retry rather than a silent blank screen.
@@ -10,6 +11,7 @@ class EmptyState extends StatelessWidget {
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final String? debugDetail;
 
   const EmptyState({
     super.key,
@@ -18,11 +20,13 @@ class EmptyState extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.debugDetail,
   });
 
   factory EmptyState.error({
     required String message,
     VoidCallback? onRetry,
+    String? debugDetail,
   }) {
     return EmptyState(
       icon: Icons.cloud_off_rounded,
@@ -30,6 +34,7 @@ class EmptyState extends StatelessWidget {
       message: message,
       actionLabel: onRetry == null ? null : 'Coba lagi',
       onAction: onRetry,
+      debugDetail: debugDetail,
     );
   }
 
@@ -63,6 +68,7 @@ class EmptyState extends StatelessWidget {
               style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
               textAlign: TextAlign.center,
             ),
+            if (debugDetail != null) TechnicalDetailToggle(detail: debugDetail!),
             if (actionLabel != null) ...[
               const SizedBox(height: 20),
               OutlinedButton(onPressed: onAction, child: Text(actionLabel!)),

@@ -7,6 +7,7 @@ import '../providers/account_data_provider.dart';
 import '../services/auth_service.dart';
 import '../services/myfxbook_api.dart';
 import '../theme/app_colors.dart';
+import '../widgets/technical_detail_toggle.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -22,6 +23,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   bool _loading = false;
   String? _error;
+  String? _errorDetail;
 
   @override
   void dispose() {
@@ -35,6 +37,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _errorDetail = null;
     });
     try {
       final auth = context.read<AuthService>();
@@ -43,7 +46,10 @@ class _LoginScreenState extends State<LoginScreen> {
       // Fire the first sync right away so Dashboard doesn't open empty.
       unawaited(context.read<AccountDataProvider>().refreshAll());
     } on MyfxbookException catch (e) {
-      setState(() => _error = e.message);
+      setState(() {
+        _error = e.message;
+        _errorDetail = e.debugDetail;
+      });
     } catch (e) {
       setState(() => _error = 'Login gagal: $e');
     } finally {
@@ -140,13 +146,21 @@ class _LoginScreenState extends State<LoginScreen> {
                           border: Border.all(color: AppColors.loss.withOpacity(0.4)),
                         ),
                         child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Icon(Icons.error_outline, color: AppColors.loss, size: 18),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Text(
-                                _error!,
-                                style: const TextStyle(color: AppColors.loss, fontSize: 13),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _error!,
+                                    style: const TextStyle(color: AppColors.loss, fontSize: 13),
+                                  ),
+                                  if (_errorDetail != null)
+                                    TechnicalDetailToggle(detail: _errorDetail!),
+                                ],
                               ),
                             ),
                           ],

@@ -28,7 +28,9 @@ class AccountDataProvider extends ChangeNotifier {
   bool loadingAccounts = false;
   bool loadingDetails = false;
   String? accountsError;
+  String? accountsErrorDetail;
   String? detailsError;
+  String? detailsErrorDetail;
   DateTime? lastSynced;
 
   /// Loads whatever is cached on disk immediately (works offline), before
@@ -59,6 +61,7 @@ class AccountDataProvider extends ChangeNotifier {
   Future<void> refreshAccounts({bool silent = false}) async {
     if (!silent) loadingAccounts = true;
     accountsError = null;
+    accountsErrorDetail = null;
     notifyListeners();
     try {
       final fetched = await auth.callAuthenticated((s) => auth.api.getMyAccounts(s));
@@ -73,6 +76,7 @@ class AccountDataProvider extends ChangeNotifier {
       }
     } on MyfxbookException catch (e) {
       accountsError = e.message;
+      accountsErrorDetail = e.debugDetail;
     } catch (e) {
       accountsError = 'Gagal memuat akun: $e';
     } finally {
@@ -95,6 +99,7 @@ class AccountDataProvider extends ChangeNotifier {
     if (account == null) return;
     if (!silent) loadingDetails = true;
     detailsError = null;
+    detailsErrorDetail = null;
     notifyListeners();
     try {
       final start = account.firstTradeDate ??
@@ -121,6 +126,7 @@ class AccountDataProvider extends ChangeNotifier {
       lastSynced = DateTime.now();
     } on MyfxbookException catch (e) {
       detailsError = e.message;
+      detailsErrorDetail = e.debugDetail;
     } catch (e) {
       detailsError = 'Gagal memuat data akun: $e';
     } finally {
@@ -141,7 +147,9 @@ class AccountDataProvider extends ChangeNotifier {
     openTrades = [];
     dailyData = [];
     accountsError = null;
+    accountsErrorDetail = null;
     detailsError = null;
+    detailsErrorDetail = null;
     notifyListeners();
   }
 }
